@@ -2,7 +2,10 @@
 # .env next to it (created on first deploy) holds POSTGRES_PASSWORD and IMAGE_TAG.
 name: language-practice
 services:
-  app:
+  # Named after the project, not "app": every service on the shared `caddy`
+  # network is reachable by its service name, so a generic name would hijack
+  # another stack's "app" (meal-prepper resolves app:8000 on that network).
+  language-practice:
     image: ghcr.io/lil-scrub/language-practice:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
