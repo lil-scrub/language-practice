@@ -19,3 +19,8 @@
 .vocab details { margin: 1.5rem 0; }
 .vocab table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 .vocab th, .vocab td { text-align: left; padding: 0.3rem 0.5rem 0.3rem 0; border-bottom: 1px solid #8884; }
+.vocab .others { font-size: 0.85rem; color: #777; }
+.vocab .editor { margin: 1.5rem 0; padding: 1rem; border: 1px solid #8884; border-radius: 8px; }
+.vocab .editor h3 { margin: 0 0 0.5rem; }
+.vocab .editor input[type='text'] { box-sizing: border-box; width: 100%; margin: 0.25rem 0 0.75rem; padding: 0.5rem; font-size: 1.1rem; }
+.vocab .editor .reading { display: block; margin: 0.5rem 0; }

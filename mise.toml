@@ -47,6 +47,10 @@ run = [
   "npm --prefix frontend run typecheck",
 ]
 
+[tasks."dict:update"]
+description = "Download the latest CC-CEDICT dictionary"
+run = "curl -sSfL -o backend/data/cedict.txt.gz https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.txt.gz"
+
 [tasks.build]
 description = "Build the production image locally"
 run = "docker build -t language-practice:local ."

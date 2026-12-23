@@ -1,4 +1,5 @@
 mod auth;
+mod dictionary;
 mod vocab;
 
 use std::{net::SocketAddr, sync::Arc};
@@ -8,7 +9,7 @@ use axum::{
     http::StatusCode,
     middleware,
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{delete, get, post},
     Json, Router,
 };
 use serde::Serialize;
@@ -22,6 +23,7 @@ use tower_http::{
 struct AppState {
     db: PgPool,
     auth: Arc<auth::Auth>,
+    dictionary: Arc<dictionary::Dictionary>,
 }
 
 #[tokio::main]
@@ -47,6 +49,7 @@ async fn main() -> anyhow::Result<()> {
     let state = AppState {
         db,
         auth: Arc::new(auth::Auth::from_env()?),
+        dictionary: Arc::new(dictionary::Dictionary::load()?),
     };
 
     // Everything here, including the frontend itself, needs a signed-in user.
@@ -54,6 +57,9 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/greeting", get(greeting))
         .route("/api/vocab", get(vocab::list))
         .route("/api/vocab/answer", post(vocab::answer))
+        .route("/api/vocab/lookup", get(vocab::lookup))
+        .route("/api/vocab/words", post(vocab::save_word))
+        .route("/api/vocab/words/{hanzi}", delete(vocab::remove_word))
         .fallback_service(spa)
         .layer(middleware::from_fn_with_state(
             state.clone(),

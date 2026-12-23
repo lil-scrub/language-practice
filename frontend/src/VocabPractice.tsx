@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import StrokeOrder from './StrokeOrder'
 import { canSpeak, speak } from './speech'
-import { WORDS, matchesEnglish, type Word } from './words'
+import WordEditor from './WordEditor'
+import { matchesEnglish, type Word } from './words'
 import './vocab.css'
 
 const LEVELS = ['Learn', 'Chinese → English', 'English → hanzi', 'Sound → hanzi']
@@ -31,16 +32,16 @@ const withTimes = (p: ApiProgress): Progress => ({
 const isToday = (time: number) => new Date(time).toDateString() === new Date().toDateString()
 
 /** Due words first, then new ones, then words due shortly. Avoids repeating the last word if it can. */
-function pickCard(progress: ProgressMap, newLimit: number, last?: string): Card | null {
+function pickCard(words: Word[], progress: ProgressMap, newLimit: number, last?: string): Card | null {
   const now = Date.now()
-  const started = WORDS.filter((w) => progress[w.hanzi]).sort(
+  const started = words.filter((w) => progress[w.hanzi]).sort(
     (a, b) => progress[a.hanzi].dueAt - progress[b.hanzi].dueAt,
   )
   const newToday = started.filter((w) => isToday(progress[w.hanzi].introducedAt)).length
   const soon = started.filter((w) => progress[w.hanzi].dueAt <= now + LOOK_AHEAD_MS)
   const word =
     soon.find((w) => progress[w.hanzi].dueAt <= now && w.hanzi !== last) ??
-    (newToday < newLimit ? WORDS.find((w) => !progress[w.hanzi]) : undefined) ??
+    (newToday < newLimit ? words.find((w) => !progress[w.hanzi]) : undefined) ??
     soon.find((w) => w.hanzi !== last) ??
     soon[0]
   if (!word) return null
@@ -56,6 +57,7 @@ function formatWait(ms: number): string {
 }
 
 function WordDetails({ word }: { word: Word }) {
+  const others = word.meanings.filter((m) => m !== word.english).slice(0, 4)
   return (
     <>
       <p className="character" lang="zh-Hans">{word.hanzi}</p>
@@ -63,6 +65,7 @@ function WordDetails({ word }: { word: Word }) {
         {word.pinyin} <button type="button" onClick={() => speak(word.hanzi)}>🔊 Play</button>
       </p>
       <p className="english">{word.english}</p>
+      {others.length > 0 && <p className="others">Also: {others.join(' / ')}</p>}
       <div className="stroke-row">
         {[...word.hanzi].map((char, i) => <StrokeOrder key={i} char={char} />)}
       </div>
@@ -172,6 +175,8 @@ function Quiz({ card, saving, onGrade }: { card: Card; saving: boolean; onGrade:
 }
 
 export default function VocabPractice() {
+  const [words, setWords] = useState<Word[]>([])
+  const [editing, setEditing] = useState<Word | null>(null)
   const [progress, setProgress] = useState<ProgressMap | null>(null)
   const [card, setCard] = useState<Card | null>(null)
   const [error, setError] = useState('')
@@ -182,10 +187,11 @@ export default function VocabPractice() {
   useEffect(() => {
     fetch('/api/vocab')
       .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((rows: ApiProgress[]) => {
-        const loaded = Object.fromEntries(rows.map((r) => [r.hanzi, withTimes(r)]))
+      .then((data: { words: Word[]; progress: ApiProgress[] }) => {
+        const loaded = Object.fromEntries(data.progress.map((r) => [r.hanzi, withTimes(r)]))
         setProgress(loaded)
-        setCard(pickCard(loaded, newPerDay))
+        setWords(data.words)
+        setCard(pickCard(data.words, loaded, newPerDay))
       })
       .catch(() => setError('Couldn’t load your progress. Refresh the page to try again.'))
     // Only on first load; later changes to the setting are handled below.
@@ -194,9 +200,9 @@ export default function VocabPractice() {
   // While finished, keep checking for words that have come due.
   useEffect(() => {
     if (!progress || card) return
-    const timer = setInterval(() => setCard(pickCard(progress, newPerDay + extra)), 30_000)
+    const timer = setInterval(() => setCard(pickCard(words, progress, newPerDay + extra)), 30_000)
     return () => clearInterval(timer)
-  }, [progress, card, newPerDay, extra])
+  }, [words, progress, card, newPerDay, extra])
 
   async function grade(correct: boolean) {
     if (!card || !progress || saving) return
@@ -211,7 +217,7 @@ export default function VocabPractice() {
       if (!response.ok) throw new Error()
       const updated = { ...progress, [card.word.hanzi]: withTimes(await response.json()) }
       setProgress(updated)
-      setCard(pickCard(updated, newPerDay + extra, card.word.hanzi))
+      setCard(pickCard(words, updated, newPerDay + extra, card.word.hanzi))
     } catch {
       setError('Couldn’t save that answer. Try again, or refresh the page to sign in again.')
     } finally {
@@ -222,12 +228,27 @@ export default function VocabPractice() {
   function changeNewPerDay(value: number) {
     localStorage.setItem(NEW_PER_DAY_KEY, String(value))
     setNewPerDay(value)
-    if (progress && !card) setCard(pickCard(progress, value + extra))
+    if (progress && !card) setCard(pickCard(words, progress, value + extra))
+  }
+
+  function wordSaved(word: Word) {
+    const known = words.some((w) => w.hanzi === word.hanzi)
+    const updated = known ? words.map((w) => (w.hanzi === word.hanzi ? word : w)) : [word, ...words]
+    setWords(updated)
+    setEditing(null)
+    if (progress && !card) setCard(pickCard(updated, progress, newPerDay + extra))
+  }
+
+  async function remove(word: Word) {
+    setError('')
+    const response = await fetch(`/api/vocab/words/${encodeURIComponent(word.hanzi)}`, { method: 'DELETE' }).catch(() => null)
+    if (response?.ok) setWords((current) => current.filter((w) => w.hanzi !== word.hanzi))
+    else setError(`Couldn’t remove ${word.hanzi}. Try again.`)
   }
 
   if (!progress) return <p role="status">{error || 'Loading…'}</p>
 
-  const started = WORDS.filter((w) => progress[w.hanzi])
+  const started = words.filter((w) => progress[w.hanzi])
   const nextDue = Math.min(...started.map((w) => progress[w.hanzi].dueAt))
 
   return (
@@ -242,8 +263,8 @@ export default function VocabPractice() {
       ) : (
         <>
           <p className="prompt">All done for now 🎉</p>
-          <p>Your next word is due in {formatWait(nextDue - Date.now())}.</p>
-          {started.length < WORDS.length && (
+          {started.length > 0 && <p>Your next word is due in {formatWait(nextDue - Date.now())}.</p>}
+          {started.length < words.length && (
             <button
               type="button"
               className="primary"
@@ -251,7 +272,7 @@ export default function VocabPractice() {
                 const newToday = started.filter((w) => isToday(progress[w.hanzi].introducedAt)).length
                 const limit = newToday + 5
                 setExtra(limit - newPerDay)
-                setCard(pickCard(progress, limit))
+                setCard(pickCard(words, progress, limit))
               }}
             >
               Learn more new words
@@ -261,23 +282,28 @@ export default function VocabPractice() {
       )}
       {error && <p className="result wrong" role="alert">{error}</p>}
 
+      <WordEditor key={editing?.hanzi ?? 'new'} editing={editing} onSaved={wordSaved} onCancel={() => setEditing(null)} />
       <details>
-        <summary>Progress: {started.length} of {WORDS.length} words started</summary>
+        <summary>My words: {started.length} of {words.length} started</summary>
         <table>
           <thead>
-            <tr><th>Word</th><th>Level</th><th>Right</th><th>Wrong</th><th>Next</th></tr>
+            <tr><th>Word</th><th>Level</th><th>Right</th><th>Wrong</th><th>Next</th><th></th></tr>
           </thead>
           <tbody>
             {/* The word being quizzed is left out, so the table can't give its answer away. */}
-            {started.filter((w) => w !== card?.word).map((w) => {
-              const p = progress[w.hanzi]
+            {words.filter((w) => w.hanzi !== card?.word.hanzi).map((w) => {
+              const p: Progress | undefined = progress[w.hanzi]
               return (
                 <tr key={w.hanzi}>
                   <td><span lang="zh-Hans">{w.hanzi}</span> {w.english}</td>
-                  <td>{p.level}</td>
-                  <td>{p.correct}</td>
-                  <td>{p.wrong}</td>
-                  <td>{p.dueAt <= Date.now() ? 'now' : formatWait(p.dueAt - Date.now())}</td>
+                  <td>{p?.level ?? 'New'}</td>
+                  <td>{p?.correct ?? 0}</td>
+                  <td>{p?.wrong ?? 0}</td>
+                  <td>{!p ? '–' : p.dueAt <= Date.now() ? 'now' : formatWait(p.dueAt - Date.now())}</td>
+                  <td>
+                    <button type="button" aria-label={`Edit ${w.hanzi}`} onClick={() => setEditing(w)}>Edit</button>{' '}
+                    <button type="button" aria-label={`Remove ${w.hanzi}`} onClick={() => remove(w)}>Remove</button>
+                  </td>
                 </tr>
               )
             })}
@@ -293,6 +319,10 @@ export default function VocabPractice() {
           </select>
         </label>
       </details>
+      <p className="others">
+        Dictionary: <a href="https://cc-cedict.org/">CC-CEDICT</a>,{' '}
+        <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>
+      </p>
       <details>
         <summary>Set up a Chinese keyboard on Mac or iPhone</summary>
         <p>

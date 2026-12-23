@@ -52,7 +52,9 @@ Postgres 17. Add a migration as `backend/migrations/NNNN_description.sql`; it ru
 
 ## Vocab practice
 
-The words are in `frontend/src/words.ts`. Each account's progress is in `vocab_progress`, and the rules are in `backend/src/vocab.rs`:
+Each account's word list is in `vocab_words`. It holds only the hanzi, plus any pinyin or English changed from the dictionary. New accounts begin with the words in `STARTERS` in `backend/src/vocab.rs`. Pinyin and meanings come from [CC-CEDICT](https://cc-cedict.org/) (CC BY-SA 4.0), bundled as `backend/data/cedict.txt.gz`; `mise run dict:update` downloads the latest. Sounds use the browser's own Chinese voice.
+
+Progress is in `vocab_progress`, and the rules are in `backend/src/vocab.rs`:
 
 1. Learn: see everything
 2. Chinese → English

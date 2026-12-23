@@ -1,14 +1,18 @@
-//! Vocab progress: four levels per word, with spaced repetition.
+//! Each account's vocab words and progress: four levels per word, with spaced repetition.
 
 use axum::{
-    extract::State,
+    extract::{Path, Query, State},
     http::StatusCode,
     response::{IntoResponse, Response},
     Extension, Json,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{auth::User, AppError, AppState};
+use crate::{
+    auth::User,
+    dictionary::{Dictionary, Entry},
+    AppError, AppState,
+};
 
 const MAX_LEVEL: i32 = 4;
 const MINUTE: i32 = 60;
@@ -50,6 +54,14 @@ pub struct Answer {
     seen: i32,
 }
 
+#[derive(Deserialize)]
+pub struct NewWord {
+    hanzi: String,
+    /// Empty when the word isn't in the dictionary.
+    pinyin: String,
+    english: String,
+}
+
 /// The level, strength and gap in seconds that follow an answer.
 fn advance(level: i32, strength: i32, correct: bool) -> (i32, i32, i32) {
     let (level, strength) = match (level, correct) {
@@ -64,17 +76,198 @@ fn advance(level: i32, strength: i32, correct: bool) -> (i32, i32, i32) {
     (level, strength, GAPS[strength as usize])
 }
 
+/// Words every account begins with, with English where the dictionary's first meaning is a poor prompt.
+const STARTERS: [(&str, Option<&str>); 20] = [
+    ("你好", None),
+    ("谢谢", Some("thank you")),
+    ("再见", Some("goodbye, bye")),
+    ("我", None),
+    ("是", Some("to be, is, am, are")),
+    ("人", None),
+    ("中国", None),
+    ("中文", Some("Chinese, Chinese language")),
+    ("朋友", None),
+    ("老师", None),
+    ("学生", None),
+    ("名字", None),
+    ("今天", None),
+    ("明天", None),
+    ("水", None),
+    ("茶", None),
+    ("吃饭", Some("to eat, to have a meal")),
+    ("喜欢", None),
+    ("女儿", None),
+    ("绿色", None),
+];
+
+#[derive(Serialize)]
+pub struct Word {
+    hanzi: String,
+    pinyin: String,
+    english: String,
+    /// Every dictionary meaning for this pronunciation. Any of them is a right answer.
+    meanings: Vec<String>,
+}
+
+#[derive(sqlx::FromRow)]
+struct WordRow {
+    hanzi: String,
+    pinyin: Option<String>,
+    english: Option<String>,
+}
+
+impl WordRow {
+    /// Fills in whatever the user hasn't changed from the dictionary.
+    fn resolve(self, dictionary: &Dictionary) -> Word {
+        let mut entries = dictionary.lookup(&self.hanzi);
+        let chosen = entries
+            .iter()
+            .position(|e| Some(&e.pinyin) == self.pinyin.as_ref())
+            .unwrap_or(0);
+        let entry = (!entries.is_empty()).then(|| entries.swap_remove(chosen));
+        let (pinyin, english, meanings) = entry
+            .map(|e| (e.pinyin, e.english, e.meanings))
+            .unwrap_or_default();
+        Word {
+            hanzi: self.hanzi,
+            pinyin: self.pinyin.unwrap_or(pinyin),
+            english: self.english.unwrap_or(english),
+            meanings,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct Vocab {
+    words: Vec<Word>,
+    progress: Vec<Progress>,
+}
+
 pub async fn list(
     State(state): State<AppState>,
     Extension(user): Extension<User>,
-) -> Result<Json<Vec<Progress>>, AppError> {
-    let rows = sqlx::query_as(&format!(
+) -> Result<Json<Vocab>, AppError> {
+    let has_words: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM vocab_words WHERE email = $1)")
+            .bind(&user.0)
+            .fetch_one(&state.db)
+            .await?;
+    if !has_words {
+        let (hanzi, english): (Vec<_>, Vec<_>) = STARTERS.into_iter().unzip();
+        sqlx::query(
+            "INSERT INTO vocab_words (email, hanzi, english, starter)
+             SELECT $1, hanzi, english, true
+             FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS s (hanzi, english, n)
+             ORDER BY n ON CONFLICT DO NOTHING",
+        )
+        .bind(&user.0)
+        .bind(hanzi)
+        .bind(english)
+        .execute(&state.db)
+        .await?;
+    }
+    // Words the user added come first, so they're also learned first.
+    let words: Vec<WordRow> = sqlx::query_as(
+        "SELECT hanzi, pinyin, english FROM vocab_words
+         WHERE email = $1 AND NOT removed ORDER BY starter, id",
+    )
+    .bind(&user.0)
+    .fetch_all(&state.db)
+    .await?;
+    let progress = sqlx::query_as(&format!(
         "SELECT {COLUMNS} FROM vocab_progress WHERE email = $1"
     ))
     .bind(&user.0)
     .fetch_all(&state.db)
     .await?;
-    Ok(Json(rows))
+    Ok(Json(Vocab {
+        words: words
+            .into_iter()
+            .map(|w| w.resolve(&state.dictionary))
+            .collect(),
+        progress,
+    }))
+}
+
+fn is_hanzi(text: &str) -> bool {
+    let valid = |c| matches!(c, '\u{3007}' | '\u{3400}'..='\u{9fff}' | '\u{20000}'..='\u{323af}');
+    !text.is_empty() && text.chars().count() <= 20 && text.chars().all(valid)
+}
+
+#[derive(Deserialize)]
+pub struct LookupQuery {
+    hanzi: String,
+}
+
+#[derive(Serialize)]
+struct Lookup {
+    hanzi: String,
+    entries: Vec<Entry>,
+}
+
+pub async fn lookup(State(state): State<AppState>, Query(query): Query<LookupQuery>) -> Response {
+    let typed = query.hanzi.trim();
+    if !is_hanzi(typed) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let hanzi = state.dictionary.simplified(typed).to_owned();
+    let entries = state.dictionary.lookup(&hanzi);
+    Json(Lookup { hanzi, entries }).into_response()
+}
+
+/// Adds a word, or changes the pinyin and English of one that's already there.
+pub async fn save_word(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+    Json(word): Json<NewWord>,
+) -> Result<Response, AppError> {
+    let english = word.english.trim();
+    if !is_hanzi(&word.hanzi)
+        || english.is_empty()
+        || english.len() > 200
+        || word.pinyin.len() > 200
+    {
+        return Ok(StatusCode::BAD_REQUEST.into_response());
+    }
+    // Store only what differs from the dictionary.
+    let entries = state.dictionary.lookup(&word.hanzi);
+    let default = entries.first();
+    let pinyin =
+        Some(word.pinyin).filter(|p| !p.is_empty() && default.is_none_or(|e| e.pinyin != *p));
+    let entry = match &pinyin {
+        Some(p) => entries.iter().find(|e| e.pinyin == *p),
+        None => default,
+    };
+    let english = entry
+        .is_none_or(|e| e.english != english)
+        .then(|| english.to_owned());
+    let row: WordRow = sqlx::query_as(
+        "INSERT INTO vocab_words (email, hanzi, pinyin, english) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (email, hanzi) DO UPDATE
+         SET pinyin = excluded.pinyin, english = excluded.english, removed = false
+         RETURNING hanzi, pinyin, english",
+    )
+    .bind(&user.0)
+    .bind(&word.hanzi)
+    .bind(pinyin)
+    .bind(english)
+    .fetch_one(&state.db)
+    .await?;
+    Ok(Json(row.resolve(&state.dictionary)).into_response())
+}
+
+/// Hides a word but keeps its progress, in case it's added again.
+pub async fn remove_word(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+    Path(hanzi): Path<String>,
+) -> Result<StatusCode, AppError> {
+    sqlx::query("UPDATE vocab_words SET removed = true WHERE email = $1 AND hanzi = $2")
+        .bind(&user.0)
+        .bind(&hanzi)
+        .execute(&state.db)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn answer(
@@ -82,7 +275,7 @@ pub async fn answer(
     Extension(user): Extension<User>,
     Json(answer): Json<Answer>,
 ) -> Result<Response, AppError> {
-    if answer.hanzi.is_empty() || answer.hanzi.chars().count() > 20 {
+    if !is_hanzi(&answer.hanzi) {
         return Ok(StatusCode::BAD_REQUEST.into_response());
     }
     let mut tx = state.db.begin().await?;
