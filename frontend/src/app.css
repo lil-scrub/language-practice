@@ -1,0 +1,5 @@
+.modes { display: grid; gap: 1rem; margin: 2rem 0; }
+.modes a { display: block; padding: 1.25rem; color: inherit; text-decoration: none; border: 1px solid #8886; border-radius: 8px; }
+.modes a:hover, .modes a:focus-visible { border-color: #c0392b; }
+.modes strong { display: block; font-size: 1.25rem; margin-bottom: 0.25rem; }
+.modes span { color: #777; }
