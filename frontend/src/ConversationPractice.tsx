@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { speak } from './speech'
 import { PHRASES, TOPICS, type Question, type Topic } from './topics'
+import type { Word } from './words'
 import './conversation.css'
 
 const noteKey = (id: string) => `conversation-notes-${id}`
@@ -63,6 +64,86 @@ function TopicCard({ topic, show }: { topic: Topic; show: Show }) {
   )
 }
 
+/** Finds new words in all the notes, then adds the ones left ticked to the vocab list. */
+function NewWords() {
+  const [words, setWords] = useState<Word[]>([])
+  const [skipped, setSkipped] = useState<string[]>([])
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const chosen = words.filter((w) => !skipped.includes(w.hanzi))
+
+  const post = (url: string, body: unknown) =>
+    fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+
+  async function find() {
+    setBusy(true)
+    setMessage('')
+    setSkipped([])
+    try {
+      const text = TOPICS.map((t) => localStorage.getItem(noteKey(t.id)) ?? '').join('\n')
+      const found: Word[] = await post('/api/vocab/new-words', { text })
+      setWords(found)
+      if (!found.length) setMessage('No new Chinese words in your notes.')
+    } catch {
+      setMessage('Couldn’t check your notes. Try again, or refresh the page to sign in again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function add() {
+    setBusy(true)
+    setMessage('')
+    const failed: Word[] = []
+    // One at a time, so they're learned in the order they came up.
+    for (const word of chosen) {
+      const { hanzi, pinyin, english } = word
+      await post('/api/vocab/words', { hanzi, pinyin, english }).catch(() => failed.push(word))
+    }
+    const added = chosen.length - failed.length
+    setWords(failed)
+    setMessage(
+      (added ? `Added ${added} word${added === 1 ? '' : 's'} to your vocab quiz. ` : '') +
+        (failed.length ? 'Couldn’t add the words above. Try again.' : ''),
+    )
+    setBusy(false)
+  }
+
+  return (
+    <div className="new-words">
+      {words.length > 0 && (
+        <>
+          <h3>New words in your notes</h3>
+          <ul>
+            {words.map((w) => (
+              <li key={w.hanzi}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!skipped.includes(w.hanzi)}
+                    disabled={busy}
+                    onChange={(e) =>
+                      setSkipped((s) => (e.target.checked ? s.filter((h) => h !== w.hanzi) : [...s, w.hanzi]))
+                    }
+                  />{' '}
+                  <span className="hanzi" lang="zh-Hans">{w.hanzi}</span> <span className="pinyin">{w.pinyin}</span> {w.english}
+                </label>
+              </li>
+            ))}
+          </ul>
+          <button type="button" disabled={busy || !chosen.length} onClick={add}>
+            Add {chosen.length} to vocab quiz
+          </button>{' '}
+          <button type="button" disabled={busy} onClick={() => setWords([])}>Cancel</button>
+        </>
+      )}
+      {words.length === 0 && <button type="button" disabled={busy} onClick={find}>Submit worksheet</button>}
+      <p role="status">{message}</p>
+    </div>
+  )
+}
+
 export default function ConversationPractice() {
   const [pinyin, setPinyin] = useSavedToggle('conversation-pinyin')
   const [english, setEnglish] = useSavedToggle('conversation-english')
@@ -80,7 +161,11 @@ export default function ConversationPractice() {
         <QuestionList questions={PHRASES} show={show} />
       </details>
       {TOPICS.map((topic) => <TopicCard key={topic.id} topic={topic} show={show} />)}
-      <p className="hint">Notes are saved in this browser only.</p>
+      <NewWords />
+      <p className="hint">
+        Write new words in your notes in Chinese characters, then submit to add them to your vocab quiz. Notes are saved in
+        this browser only.
+      </p>
     </section>
   )
 }

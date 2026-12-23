@@ -54,6 +54,8 @@ Postgres 17. Add a migration as `backend/migrations/NNNN_description.sql`; it ru
 
 Each account's word list is in `vocab_words`. It holds only the hanzi, plus any pinyin or English changed from the dictionary. New accounts begin with the words in `STARTERS` in `backend/src/vocab.rs`. Pinyin and meanings come from [CC-CEDICT](https://cc-cedict.org/) (CC BY-SA 4.0), bundled as `backend/data/cedict.txt.gz`; `mise run dict:update` downloads the latest. Sounds use the browser's own Chinese voice.
 
+Submitting the conversation worksheet finds the words in its notes that aren't in the list yet, and adds the ones you keep.
+
 Progress is in `vocab_progress`, and the rules are in `backend/src/vocab.rs`:
 
 1. Learn: see everything

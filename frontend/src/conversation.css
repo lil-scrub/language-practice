@@ -12,3 +12,5 @@
 .conversation ul { list-style: none; margin: 0; padding: 0; }
 .conversation li { padding: 0.6rem 0; border-top: 1px solid #8884; }
 .conversation textarea { box-sizing: border-box; width: 100%; margin-top: 0.5rem; padding: 0.5rem; font: inherit; resize: vertical; }
+.conversation .new-words { margin: 1.5rem 0; }
+.conversation .new-words button { min-height: 44px; margin-top: 0.75rem; padding: 0.5rem 1.25rem; font-size: 1.1rem; }

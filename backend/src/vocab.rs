@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     auth::User,
-    dictionary::{Dictionary, Entry},
+    dictionary::{is_hanzi, Dictionary, Entry},
     AppError, AppState,
 };
 
@@ -143,10 +143,8 @@ pub struct Vocab {
     progress: Vec<Progress>,
 }
 
-pub async fn list(
-    State(state): State<AppState>,
-    Extension(user): Extension<User>,
-) -> Result<Json<Vocab>, AppError> {
+/// Gives an account its first words. Must run before anything else is added to its list.
+async fn add_starters(state: &AppState, user: &User) -> Result<(), AppError> {
     let has_words: bool =
         sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM vocab_words WHERE email = $1)")
             .bind(&user.0)
@@ -166,6 +164,14 @@ pub async fn list(
         .execute(&state.db)
         .await?;
     }
+    Ok(())
+}
+
+pub async fn list(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+) -> Result<Json<Vocab>, AppError> {
+    add_starters(&state, &user).await?;
     // Words the user added come first, so they're also learned first.
     let words: Vec<WordRow> = sqlx::query_as(
         "SELECT hanzi, pinyin, english FROM vocab_words
@@ -189,11 +195,6 @@ pub async fn list(
     }))
 }
 
-fn is_hanzi(text: &str) -> bool {
-    let valid = |c| matches!(c, '\u{3007}' | '\u{3400}'..='\u{9fff}' | '\u{20000}'..='\u{323af}');
-    !text.is_empty() && text.chars().count() <= 20 && text.chars().all(valid)
-}
-
 #[derive(Deserialize)]
 pub struct LookupQuery {
     hanzi: String,
@@ -213,6 +214,46 @@ pub async fn lookup(State(state): State<AppState>, Query(query): Query<LookupQue
     let hanzi = state.dictionary.simplified(typed).to_owned();
     let entries = state.dictionary.lookup(&hanzi);
     Json(Lookup { hanzi, entries }).into_response()
+}
+
+/// Grammar words that turn up in most sentences and make poor flashcards.
+const SKIPPED: [&str; 24] = [
+    "的", "了", "吗", "呢", "吧", "啊", "得", "地", "着", "过", "是", "在", "有", "和", "也", "都",
+    "很", "不", "没", "就", "这", "那", "个", "们",
+];
+
+#[derive(Deserialize)]
+pub struct Notes {
+    text: String,
+}
+
+/// The words in some notes that aren't in the user's list yet. Doesn't add them.
+pub async fn new_words(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+    Json(notes): Json<Notes>,
+) -> Result<Json<Vec<Word>>, AppError> {
+    add_starters(&state, &user).await?;
+    let known: Vec<String> =
+        sqlx::query_scalar("SELECT hanzi FROM vocab_words WHERE email = $1 AND NOT removed")
+            .bind(&user.0)
+            .fetch_all(&state.db)
+            .await?;
+    let words = state
+        .dictionary
+        .words_in(&notes.text)
+        .into_iter()
+        .filter(|w| !known.contains(w) && !SKIPPED.contains(&w.as_str()))
+        .map(|hanzi| {
+            let row = WordRow {
+                hanzi,
+                pinyin: None,
+                english: None,
+            };
+            row.resolve(&state.dictionary)
+        })
+        .collect();
+    Ok(Json(words))
 }
 
 /// Adds a word, or changes the pinyin and English of one that's already there.

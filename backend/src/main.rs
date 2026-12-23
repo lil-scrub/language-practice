@@ -58,6 +58,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/vocab", get(vocab::list))
         .route("/api/vocab/answer", post(vocab::answer))
         .route("/api/vocab/lookup", get(vocab::lookup))
+        .route("/api/vocab/new-words", post(vocab::new_words))
         .route("/api/vocab/words", post(vocab::save_word))
         .route("/api/vocab/words/{hanzi}", delete(vocab::remove_word))
         .fallback_service(spa)
