@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import HanziPractice from './HanziPractice'
+import VocabPractice from './VocabPractice'
 import './app.css'
 
 const REPO_URL = 'https://github.com/lil-scrub/language-practice'
@@ -17,9 +17,9 @@ function useHash() {
 function Landing() {
   return (
     <nav className="modes" aria-label="Practice modes">
-      <a href="#/hanzi">
-        <strong>Hanzi practice</strong>
-        <span>Type Chinese characters with pinyin and see their stroke order.</span>
+      <a href="#/vocab">
+        <strong>Vocab practice</strong>
+        <span>Learn words, then quiz yourself on meaning, writing and listening.</span>
       </a>
       <a href="#/conversation">
         <strong>Conversation practice</strong>
@@ -49,7 +49,7 @@ export default function App() {
   }, [])
 
   const page =
-    hash === '#/hanzi' ? <HanziPractice /> : hash === '#/conversation' ? <ConversationPractice /> : null
+    hash === '#/vocab' ? <VocabPractice /> : hash === '#/conversation' ? <ConversationPractice /> : null
 
   return (
     <div style={{ fontFamily: 'system-ui', maxWidth: 640, margin: '0 auto', padding: '4rem 1rem', minHeight: '100vh', display: 'flex', flexDirection: 'column', boxSizing: 'border-box' }}>

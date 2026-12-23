@@ -22,6 +22,10 @@ const SESSION_COOKIE: &str = "session";
 const STATE_COOKIE: &str = "oauth_state";
 const SESSION_DAYS: i32 = 30;
 
+/// Who is signed in; `require_login` attaches it to every private request.
+#[derive(Clone)]
+pub struct User(pub String);
+
 pub enum Auth {
     /// AUTH_DISABLED=1, for local development only.
     Disabled,
@@ -125,11 +129,14 @@ fn not_configured() -> Response {
 
 pub async fn require_login(
     State(state): State<AppState>,
-    request: Request,
+    mut request: Request,
     next: Next,
 ) -> Result<Response, AppError> {
     let google = match &*state.auth {
-        Auth::Disabled => return Ok(next.run(request).await),
+        Auth::Disabled => {
+            request.extensions_mut().insert(User("local".into()));
+            return Ok(next.run(request).await);
+        }
         Auth::Unconfigured => return Ok(not_configured()),
         Auth::Google(google) => google,
     };
@@ -142,7 +149,8 @@ pub async fn require_login(
         .fetch_optional(&state.db)
         .await?;
         // Checked every time, so removing an address also ends its sessions.
-        if email.is_some_and(|e| google.allows(&e)) {
+        if let Some(email) = email.filter(|e| google.allows(e)) {
+            request.extensions_mut().insert(User(email.to_lowercase()));
             return Ok(next.run(request).await);
         }
     }

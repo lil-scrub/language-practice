@@ -39,9 +39,10 @@ description = "Run API and web together"
 depends = ["dev:api", "dev:web"]
 
 [tasks.check]
-description = "Lint and type-check everything"
+description = "Lint, test and type-check everything"
 run = [
   "cargo clippy --manifest-path backend/Cargo.toml -- -D warnings",
+  "cargo test --manifest-path backend/Cargo.toml",
   "cargo fmt --manifest-path backend/Cargo.toml --check",
   "npm --prefix frontend run typecheck",
 ]

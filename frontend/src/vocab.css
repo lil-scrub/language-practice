@@ -1,0 +1,21 @@
+.vocab { line-height: 1.5; }
+.vocab header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 1rem; }
+.vocab p { margin: 0.5rem 0; }
+.vocab .character { font-size: 4.5rem; line-height: 1.2; font-family: 'PingFang SC', system-ui, sans-serif; }
+.vocab .pinyin { font-size: 1.3rem; color: #666; }
+.vocab .english { font-size: 1.3rem; }
+.vocab .prompt { font-size: 2rem; margin: 1.5rem 0; }
+.vocab .sound { font-size: 1.3rem; padding: 0.75rem 1.25rem; margin: 1.5rem 0; }
+.vocab .primary { font-size: 1.1rem; padding: 0.5rem 1.25rem; }
+.vocab .actions { display: flex; gap: 0.75rem; align-items: center; }
+.vocab .result { font-size: 1.2rem; font-weight: 600; }
+.vocab .right { color: #2e8b4a; }
+.vocab .wrong { color: #c0392b; }
+.vocab .stroke-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 1rem 0; }
+.vocab .strokes { padding: 0.25rem 0.25rem 0.5rem; background: #fff; color: #555; border: 1px solid #ccc; border-radius: 8px; cursor: pointer; }
+.vocab .stroke-canvas { width: 130px; height: 130px; }
+.vocab .answer { box-sizing: border-box; width: 100%; margin-top: 1rem; padding: 0.6rem 0.8rem; font-size: 1.5rem; }
+.vocab .message { min-height: 1.5em; }
+.vocab details { margin: 1.5rem 0; }
+.vocab table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.vocab th, .vocab td { text-align: left; padding: 0.3rem 0.5rem 0.3rem 0; border-bottom: 1px solid #8884; }

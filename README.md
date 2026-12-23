@@ -40,7 +40,7 @@ mise run dev        # Postgres, API on :3000, web on http://localhost:5173
 | Task | What it does |
 | --- | --- |
 | `mise run dev` | Start Postgres, the API and the web dev server |
-| `mise run check` | clippy, rustfmt and TypeScript checks |
+| `mise run check` | clippy, Rust tests, rustfmt and TypeScript checks |
 | `mise run db:reset` | Wipe and restart the local database |
 | `mise run build` | Build the production Docker image locally |
 | `mise run deploy` | Push `main` and watch the deploy workflow |
@@ -49,6 +49,17 @@ mise run dev        # Postgres, API on :3000, web on http://localhost:5173
 ## Database
 
 Postgres 17. Add a migration as `backend/migrations/NNNN_description.sql`; it runs on the next server start, locally and in production. Local connection: `postgres://app:app@localhost:5925/app`.
+
+## Vocab practice
+
+The words are in `frontend/src/words.ts`. Each account's progress is in `vocab_progress`, and the rules are in `backend/src/vocab.rs`:
+
+1. Learn: see everything
+2. Chinese → English
+3. English → hanzi
+4. Sound → hanzi
+
+A right answer moves a word up a level and lengthens the gap before its next review (10 minutes, then 1, 3, 7, 14, 30, 60 and 120 days). A wrong answer moves it down a level, halves its strength and brings it back in a minute.
 
 ## Deployment
 

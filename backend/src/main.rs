@@ -1,4 +1,5 @@
 mod auth;
+mod vocab;
 
 use std::{net::SocketAddr, sync::Arc};
 
@@ -51,6 +52,8 @@ async fn main() -> anyhow::Result<()> {
     // Everything here, including the frontend itself, needs a signed-in user.
     let private = Router::new()
         .route("/api/greeting", get(greeting))
+        .route("/api/vocab", get(vocab::list))
+        .route("/api/vocab/answer", post(vocab::answer))
         .fallback_service(spa)
         .layer(middleware::from_fn_with_state(
             state.clone(),
