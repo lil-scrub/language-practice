@@ -51,6 +51,17 @@ jobs:
           ssh-keyscan -H "${{ secrets.DROPLET_HOST }}" >> ~/.ssh/known_hosts
       - name: Log the droplet in to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | ssh "$TARGET" "docker login ghcr.io -u ${{ github.actor }} --password-stdin"
+      - name: Ship sign-in settings
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          ALLOWED_EMAILS: ${{ secrets.ALLOWED_EMAILS }}
+        run: |
+          printf '%s\n' \
+            "GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID" \
+            "GOOGLE_CLIENT_SECRET=$GOOGLE_CLIENT_SECRET" \
+            "ALLOWED_EMAILS=$ALLOWED_EMAILS" \
+            | ssh "$TARGET" "umask 077 && mkdir -p ~/$APP_DIR && cat > ~/$APP_DIR/auth.env"
       - name: Ship compose file and roll out
         run: |
           ssh "$TARGET" "mkdir -p ~/$APP_DIR"

@@ -1,10 +1,13 @@
-use std::net::SocketAddr;
+mod auth;
+
+use std::{net::SocketAddr, sync::Arc};
 
 use axum::{
     extract::State,
     http::StatusCode,
+    middleware,
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
     Json, Router,
 };
 use serde::Serialize;
@@ -17,6 +20,7 @@ use tower_http::{
 #[derive(Clone)]
 struct AppState {
     db: PgPool,
+    auth: Arc<auth::Auth>,
 }
 
 #[tokio::main]
@@ -39,15 +43,30 @@ async fn main() -> anyhow::Result<()> {
     let spa = ServeDir::new(&static_dir)
         .not_found_service(ServeFile::new(format!("{static_dir}/index.html")));
 
-    let api = Router::new()
-        .route("/health", get(health))
-        .route("/greeting", get(greeting));
+    let state = AppState {
+        db,
+        auth: Arc::new(auth::Auth::from_env()?),
+    };
 
-    let app = Router::new()
-        .nest("/api", api)
+    // Everything here, including the frontend itself, needs a signed-in user.
+    let private = Router::new()
+        .route("/api/greeting", get(greeting))
         .fallback_service(spa)
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            auth::require_login,
+        ));
+
+    let public = Router::new()
+        .route("/api/health", get(health))
+        .route("/api/auth/login", get(auth::login))
+        .route("/api/auth/callback", get(auth::callback))
+        .route("/api/auth/logout", post(auth::logout));
+
+    let app = public
+        .merge(private)
         .layer(TraceLayer::new_for_http())
-        .with_state(AppState { db });
+        .with_state(state);
 
     let port: u16 = std::env::var("PORT")
         .ok()

@@ -1,5 +1,6 @@
 # Production stack on the droplet, copied to ~/apps/language-practice/compose.yaml by CI.
 # .env next to it (created on first deploy) holds POSTGRES_PASSWORD and IMAGE_TAG.
+# CI writes auth.env from repository secrets on every deploy.
 name: language-practice
 services:
   # Named after the project, not "app": every service on the shared `caddy`
@@ -8,7 +9,9 @@ services:
   language-practice:
     image: ghcr.io/lil-scrub/language-practice:${IMAGE_TAG:-latest}
     restart: unless-stopped
+    env_file: auth.env
     environment:
+      PUBLIC_URL: https://language-practice.scottlapaglia.com
       DATABASE_URL: postgres://app:${POSTGRES_PASSWORD}@db:5432/app
       RUST_LOG: info
     depends_on:

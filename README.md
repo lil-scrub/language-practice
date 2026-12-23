@@ -54,4 +54,15 @@ Postgres 17. Add a migration as `backend/migrations/NNNN_description.sql`; it ru
 
 Every push to `main` builds `ghcr.io/lil-scrub/language-practice` and deploys it to the DigitalOcean droplet, where it lives in `~/apps/language-practice`. Caddy routes `language-practice.scottlapaglia.com` to the app and handles HTTPS. The production database password is generated on first deploy and stored in `~/apps/language-practice/.env` on the droplet.
 
-Repository secrets used by CI: `DROPLET_HOST`, `DROPLET_USER`, `DROPLET_SSH_KEY`.
+Repository secrets used by CI: `DROPLET_HOST`, `DROPLET_USER`, `DROPLET_SSH_KEY`, plus the sign-in secrets below.
+
+## Sign-in
+
+In production the whole site requires Google sign-in (`backend/src/auth.rs`), limited to the addresses in `ALLOWED_EMAILS`. If any setting is missing, the site stays locked. Local development skips sign-in through `AUTH_DISABLED` in `mise.toml`.
+
+Create an OAuth client of type "Web application" in the [Google Cloud console](https://console.cloud.google.com/auth/clients) with the redirect URI `https://language-practice.scottlapaglia.com/api/auth/callback`, then set these repository secrets and re-run the deploy workflow:
+
+- `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`
+- `ALLOWED_EMAILS`: comma-separated Google account addresses
+
+Stroke-order data comes from `hanzi-writer-data` (Arphic Public License).

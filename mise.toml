@@ -4,6 +4,7 @@ rust = "stable"
 
 [env]
 DATABASE_URL = "postgres://app:app@localhost:5925/app"
+AUTH_DISABLED = "1" # local dev only; production requires Google sign-in
 RUST_LOG = "info,tower_http=debug"
 
 [tasks.install]
