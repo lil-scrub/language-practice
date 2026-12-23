@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import ConversationPractice from './ConversationPractice'
 import VocabPractice from './VocabPractice'
 import './app.css'
 
@@ -23,18 +24,9 @@ function Landing() {
       </a>
       <a href="#/conversation">
         <strong>Conversation practice</strong>
-        <span>Under construction.</span>
+        <span>A worksheet of questions and follow-ups for your language exchange.</span>
       </a>
     </nav>
-  )
-}
-
-function ConversationPractice() {
-  return (
-    <section>
-      <h2>Conversation practice</h2>
-      <p>Under construction.</p>
-    </section>
   )
 }
 

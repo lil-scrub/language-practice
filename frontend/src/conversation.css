@@ -1,0 +1,14 @@
+.conversation { line-height: 1.5; }
+.conversation p { margin: 0; }
+.conversation .toggles { display: flex; gap: 1.25rem; margin: 1rem 0; }
+.conversation article { margin: 1.25rem 0; padding: 1rem; border: 1px solid #8886; border-radius: 8px; }
+.conversation h3 { margin: 0 0 0.25rem; font-size: 0.9rem; color: #777; }
+.conversation .question { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.conversation .question button { flex: none; min-width: 44px; min-height: 44px; }
+.conversation .hanzi { font-size: 1.25rem; font-family: 'PingFang SC', system-ui, sans-serif; }
+.conversation .main-question .hanzi { font-size: 1.6rem; }
+.conversation .pinyin, .conversation .hint { color: #777; }
+.conversation summary { padding: 0.6rem 0; cursor: pointer; }
+.conversation ul { list-style: none; margin: 0; padding: 0; }
+.conversation li { padding: 0.6rem 0; border-top: 1px solid #8884; }
+.conversation textarea { box-sizing: border-box; width: 100%; margin-top: 0.5rem; padding: 0.5rem; font: inherit; resize: vertical; }
